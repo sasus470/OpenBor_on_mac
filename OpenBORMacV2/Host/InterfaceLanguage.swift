@@ -34,6 +34,7 @@ enum UIStrings {
     }
     // Each row uses the same order: English, Italian, Spanish, Portuguese.
     static let translations: [String: [String]] = [
+        "Hide cursor in fullscreen": ["Hide cursor in fullscreen", "Nascondi il puntatore in fullscreen", "Ocultar el cursor en pantalla completa", "Ocultar o cursor em tela cheia"],
         "Cancel": ["Cancel", "Annulla", "Cancelar", "Cancelar"],
         "Enable rewind": ["Enable rewind", "Attiva rewind", "Activar rebobinado", "Ativar rewind"],
         "Disable rewind": ["Disable rewind", "Disattiva rewind", "Desactivar rebobinado", "Desativar rewind"],

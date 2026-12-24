@@ -2,6 +2,9 @@
 
 Native macOS frontend and patched OpenBOR engine build for Apple Silicon Macs.
 
+Latest release: **2.1.1**, based on validated Apple Silicon build
+**20261224-2254**. See [release notes](docs/RELEASE_2.1.1.md).
+
 This project packages:
 
 - a patched OpenBOR engine source tree for macOS
@@ -30,6 +33,7 @@ This project packages:
 - fullscreen/windowed rewind layouts and optional animated launcher background
 - selectable sidebar list or centered library grid, with animated game titles
 - configurable PAK library folder and optional fullscreen game launch
+- optional fullscreen cursor hiding with visible window controls and Dock edges
 - generated local covers, local file import and an embedded online cover-search browser
 - local SQLite cover cache; manually chosen covers are preserved
 - command-line game launches automatically quit the launcher when the game closes
@@ -61,6 +65,21 @@ The generated app will be placed in:
 ```text
 build/frontend/OpenBOR Frontend Launcher.app
 ```
+
+### Intel Build
+
+An experimental Intel (`x86_64`) build can be prepared separately:
+
+```bash
+python3 build_openbor_intel.py
+```
+
+This requires Xcode, Python 3.9 or later, CMake and Ninja. It downloads
+checksum-verified dependencies into an isolated temporary build directory,
+compiles missing Intel libraries and writes the versioned app/ZIP to
+`build/intel/final/`. The installed Apple Silicon launcher is not replaced.
+Intel builds require macOS 14 or later and still need testing on physical Intel
+hardware; Rosetta tests on Apple Silicon are only a preliminary check.
 
 ## Runtime Notes
 

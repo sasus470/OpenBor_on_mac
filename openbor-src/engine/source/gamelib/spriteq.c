@@ -92,13 +92,25 @@ void spriteq_add_frame(int x, int y, int z, s_sprite *frame, s_drawmethod *pdraw
 void spriteq_add_sprite(int x, int y, int z, int id, s_drawmethod *pdrawmethod, int sortid)
 {
     extern s_sprite_map *sprite_map;
+    extern unsigned int sprites_loaded;
     s_sprite *loadsprite2(char * filename, int * width, int * height);
-    s_sprite *frame = sprite_map[id].node->sprite;
+    s_sprite *frame;
+    // Optional HUD sprites use -1 when absent; never index the map with it.
+    if(spritequeue_len >= MAXQSPRITES || !sprite_map || id < 0 ||
+       (unsigned int)id >= sprites_loaded || !sprite_map[id].node)
+    {
+        return;
+    }
+    frame = sprite_map[id].node->sprite;
     if(frame == NULL)
     {
+        if(!sprite_map[id].node->filename)
+        {
+            return;
+        }
         sprite_map[id].node->sprite = frame = loadsprite2(sprite_map[id].node->filename, NULL, NULL);
     }
-    if(spritequeue_len >= MAXQSPRITES)
+    if(frame == NULL)
     {
         return;
     }
@@ -380,7 +392,5 @@ void spriteq_clear()
         spritequeue_len = 0;
     }
 }
-
-
 
 

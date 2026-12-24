@@ -897,6 +897,8 @@ int                 lifebarbgalpha      = 2;
 int                 shadowsprites[6]	= { -1, -1, -1, -1, -1, -1};
 int                 gosprite			= -1;
 int                 golsprite			= -1;
+static int          hyperduel_projectile_compatibility = 0;
+static int          airgallet_projectile_compatibility = 0;
 //int                 holesprite			= -1;
 int                 videoMode			= 0;
 int                 scoreformat			= 0;					// If set fill score values with 6 Zeros
@@ -4599,8 +4601,22 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat)
     return sprites_loaded - 1;
 }
 
+static int detect_hyperduel_projectile_compatibility(void)
+{
+    // Identify the tested content, not the PAK filename or shared projectile names.
+    return testpackfile("data/chars/lloyo/lloyd.txt", packfile) >= 0 &&
+           testpackfile("data/chars/keith/keith.txt", packfile) >= 0 &&
+           testpackfile("data/chars/lisa/lisa.txt", packfile) >= 0 &&
+           testpackfile("data/chars/kazama/kazama.txt", packfile) < 0;
+}
+
 void load_special_sprites()
 {
+    hyperduel_projectile_compatibility = detect_hyperduel_projectile_compatibility();
+    airgallet_projectile_compatibility =
+        testpackfile("data/chars/kazama/kazama.txt", packfile) >= 0 &&
+        testpackfile("data/chars/lloyo/las.txt", packfile) >= 0 &&
+        testpackfile("data/chars/lloyo/shta.txt", packfile) >= 0;
     memset(shadowsprites, -1, sizeof(*shadowsprites) * 6);
     golsprite = gosprite = -1;
     if (testpackfile("data/sprites/shadow1.gif", packfile) >= 0 ||
@@ -22609,14 +22625,14 @@ void predrawstatus()
             {
                 spriteq_add_sprite(40, 60 + videomodes.vShift, 10000, golsprite, NULL, 0);    // new sprite for left direction
             }
-            else
+            else if(gosprite >= 0)
             {
                 drawmethod.table = 0;
                 drawmethod.flipx = 1;
                 spriteq_add_sprite(40, 60 + videomodes.vShift, 10000, gosprite, &drawmethod, 0);
             }
         }
-        else if(level->scrolldir & SCROLL_RIGHT)
+        else if((level->scrolldir & SCROLL_RIGHT) && gosprite >= 0)
         {
             spriteq_add_sprite(videomodes.hRes - 40, 60 + videomodes.vShift, 10000, gosprite, NULL, 0);
         }
@@ -27964,6 +27980,26 @@ void check_gravity(entity *e)
     self = tempself;
 }
 
+static int retain_airgallet_projectile_frame(entity *shot, int next_frame)
+{
+    if(!airgallet_projectile_compatibility || !shot->model || !shot->model->name ||
+       !(shot->modeldata.type & TYPE_SHOT) || !shot->owner ||
+       !(shot->owner->modeldata.type & TYPE_PLAYER) || shot->animnum != ANI_IDLE || !shot->animation ||
+       shot->animation->loop.mode || shot->animation->numframes < 2 ||
+       shot->animating <= 0 || !shot->velocity.x ||
+       next_frame != shot->animation->numframes - 1)
+    {
+        return 0;
+    }
+
+    // These legacy shots end with an empty frame. Hold the preceding frame,
+    // rather than looping attacks and generating additional attack transitions.
+    return !stricmp(shot->model->name, "las") ||
+           !stricmp(shot->model->name, "shta") ||
+           !stricmp(shot->model->name, "shta1") ||
+           !stricmp(shot->model->name, "shta2");
+}
+
 int check_lost()
 {
     s_defense* defense_object = NULL;
@@ -28526,6 +28562,14 @@ void update_animation()
         // Now you can display text and cycle through with any jump/attack/special unless SUBTYPE_NOSKIP
 
         f = self->animpos + self->animating;
+
+        if(retain_airgallet_projectile_frame(self, f))
+        {
+            // Movement and normal hit/offscreen cleanup continue unchanged.
+            // Do not call update_frame: retain the current attack identity too.
+            self->animating = ANIMATING_NONE;
+            f = self->animpos;
+        }
 
         //Specified loop break frame.
         if(self->animation->loop.mode && self->animation->loop.frame.max)
@@ -43265,7 +43309,8 @@ entity *knife_spawn(entity *parent, s_projectile *projectile)
 
     preserve_spawn_behavior = (projectile_entity->modeldata.type == TYPE_NONE);
 
-    if(projectile_entity->model && projectile_entity->model->name &&
+    if(hyperduel_projectile_compatibility &&
+       projectile_entity->model && projectile_entity->model->name &&
        (!stricmp(projectile_entity->model->name, "shta")  ||
         !stricmp(projectile_entity->model->name, "shta1") ||
         !stricmp(projectile_entity->model->name, "shta2") ||

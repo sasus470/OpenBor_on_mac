@@ -36,7 +36,9 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
     private(set) var isSuspended = false
     private(set) var suspendedPakURL: URL?
     private var pendingSuspendForResume = false
-    private var focusLiveStateOnFirstFrame = false
+    private var focusHostOnFirstFrame = false
+    private var hasReceivedRuntimeFrame = false
+    private var fullscreenOnFirstFrame = false
     private var fullscreenEntryPending = false
     var onSuspendRequested: ((URL?) -> Void)?
     var onSuspended: (() -> Void)?
@@ -52,6 +54,16 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
     private var rewindWasQuickMenu = false
     private var rewindResultTimer: Timer?
     private var menuControllerSnapshot = EngineInputSnapshot()
+    var hideCursorInFullscreen = UserDefaults.standard.bool(forKey: "host.hideCursorInFullscreen") {
+        didSet { updateCursorVisibility() }
+    }
+    private let gameCursorView = FullscreenGameCursorView()
+    private lazy var cursorVisibility = FullscreenCursorVisibility(
+        hide: { [weak self] in self?.gameCursorView.hidesPointer = true },
+        unhide: { [weak self] in self?.gameCursorView.hidesPointer = false })
+    private var cursorObserverTokens: [NSObjectProtocol] = []
+    private var cursorMovementMonitor: Any?
+    private var systemMenuTrackingDepth = 0
 
     init(runtimeMode: EngineRuntimeMode, launchConfiguration: EngineLaunchConfiguration) {
         if launchConfiguration.useMetalRenderer {
@@ -90,12 +102,36 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         window.onInterceptedClose = { [weak self] in
             self?.handleInterceptedClose()
         }
+        gameCursorView.frame = metalViewController.view.bounds
+        gameCursorView.autoresizingMask = [.width, .height]
+        metalViewController.view.addSubview(gameCursorView)
+        window.acceptsMouseMovedEvents = true
         installQuickMenu()
         applySavedShader()
         metalViewController.attachTransport(session.transport)
         wireRuntime()
         installInputMonitoring()
         installGameControllerSupport()
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            cursorObserverTokens.append(NotificationCenter.default.addObserver(forName: name, object: NSApp, queue: .main) { [weak self] _ in
+                self?.updateCursorVisibility()
+            })
+        }
+        for name in [NSMenu.didBeginTrackingNotification, NSMenu.didEndTrackingNotification] {
+            cursorObserverTokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                guard let self else { return }
+                self.systemMenuTrackingDepth = max(0, self.systemMenuTrackingDepth + (note.name == NSMenu.didBeginTrackingNotification ? 1 : -1))
+                self.updateCursorVisibility()
+            })
+        }
+        cursorMovementMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] event in
+            if let self, event.window === self.window {
+                // System menus can replace the current cursor. Reapply on re-entry,
+                // even when the requested visibility policy itself has not changed.
+                self.gameCursorView.refreshCursor()
+            }
+            return event
+        }
     }
 
     @available(*, unavailable)
@@ -124,6 +160,10 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func enterFullscreenIfNeeded() {
+        if !hasReceivedRuntimeFrame {
+            fullscreenOnFirstFrame = true
+            return
+        }
         guard let window, !window.styleMask.contains(.fullScreen), !fullscreenEntryPending else { return }
         fullscreenEntryPending = true
         // Enter after the launch has finished presenting and centering the host window.
@@ -156,6 +196,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         if window.isMiniaturized {
             window.deminiaturize(nil)
         }
+        NSApp.unhide(nil)
         NSApp.activate(ignoringOtherApps: true)
         window.orderFrontRegardless()
         window.makeMain()
@@ -167,6 +208,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
                 self.runtime.resume()
                 self.isSuspended = false
                 self.suspendedPakURL = nil
+                self.updateCursorVisibility()
             }
             return
         }
@@ -193,6 +235,13 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         closeRewindTimeline()
         dismissQuickMenu()
         hasShutDownRuntime = true
+        cursorVisibility.setHidden(false)
+        cursorObserverTokens.forEach(NotificationCenter.default.removeObserver)
+        cursorObserverTokens.removeAll()
+        if let cursorMovementMonitor { NSEvent.removeMonitor(cursorMovementMonitor) }
+        cursorMovementMonitor = nil
+        focusHostOnFirstFrame = false
+        fullscreenOnFirstFrame = false
         allowWindowClose = true
         (window as? HostRuntimeWindow)?.interceptClose = false
         isSuspended = false
@@ -208,6 +257,8 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
     func suspendForResume() {
         guard runtimeMode == .process, !hasShutDownRuntime else { return }
         guard !pendingSuspendForResume else { return }
+        focusHostOnFirstFrame = false
+        fullscreenOnFirstFrame = false
         closeRewindTimeline()
         dismissQuickMenu()
 
@@ -224,6 +275,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         onSuspendRequested?(launchConfiguration.pakURL)
         runtime.suspend()
         isSuspended = true
+        updateCursorVisibility()
         pendingSuspendForResume = false
         suspendedPakURL = launchConfiguration.pakURL
         clearBridgeInput()
@@ -272,6 +324,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillEnterFullScreen(_ notification: Notification) {
+        cursorVisibility.setHidden(false)
         metalViewController.hostState = .transitioningToFullscreen
         metalViewController.hostWindowDidChangePresentation()
     }
@@ -280,14 +333,17 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         rewindTimeline.isFullscreen = true
         metalViewController.hostState = .fullscreen
         metalViewController.hostWindowDidChangePresentation()
+        updateCursorVisibility()
     }
 
     func windowWillExitFullScreen(_ notification: Notification) {
+        cursorVisibility.setHidden(false)
         metalViewController.hostState = .transitioningToWindowed
         metalViewController.hostWindowDidChangePresentation()
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
+        cursorVisibility.setHidden(false)
         rewindTimeline.isFullscreen = false
         metalViewController.hostState = .windowed
         metalViewController.hostWindowDidChangePresentation()
@@ -300,23 +356,45 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidResize(_ notification: Notification) {
         metalViewController.hostWindowDidResize()
+        window?.invalidateCursorRects(for: gameCursorView)
     }
 
     func windowDidResignKey(_ notification: Notification) {
         clearBridgeInput()
+        cursorVisibility.setHidden(false)
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        updateCursorVisibility()
+    }
+
+    private func updateCursorVisibility() {
+        cursorVisibility.update(enabled: hideCursorInFullscreen,
+                                fullscreen: window?.styleMask.contains(.fullScreen) == true,
+                                keyWindow: window?.isKeyWindow == true,
+                                appActive: NSApp.isActive,
+                                playing: runtime.state == .running && !isSuspended && !hasShutDownRuntime,
+                                menuVisible: quickMenuVisible || rewindTimeline.isPresented || systemMenuTrackingDepth > 0)
     }
 
     private func wireRuntime() {
         metalViewController.onFirstFrameReceived = { [weak self] in
-            guard let self, self.focusLiveStateOnFirstFrame else { return }
-            self.focusLiveStateOnFirstFrame = false
+            guard let self else { return }
+            self.hasReceivedRuntimeFrame = true
+            guard self.focusHostOnFirstFrame else { return }
+            self.focusHostOnFirstFrame = false
             guard !self.hasShutDownRuntime, !self.isSuspended,
                   self.window?.isVisible == true else { return }
             self.presentWindow()
+            if self.fullscreenOnFirstFrame {
+                self.fullscreenOnFirstFrame = false
+                self.enterFullscreenIfNeeded()
+            }
         }
         runtime.onStateChange = { [weak self] state in
             guard let self else { return }
             DispatchQueue.main.async {
+                self.updateCursorVisibility()
                 self.onRuntimeStateChanged?(state, self.runtime.diagnostics)
             }
         }
@@ -332,9 +410,10 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
     private func startRuntimeIfNeeded() {
         guard runtime.state == .idle else { return }
         metalViewController.resetDisplay()
-        // Engine startup may activate its internal window after the host.
-        // Reclaim keyboard focus once rendering starts for a live restore.
-        focusLiveStateOnFirstFrame = launchConfiguration.liveStateBootURL != nil
+        // SDL startup can activate its hidden engine window after the host.
+        // Reclaim focus for every launch, before entering native fullscreen.
+        hasReceivedRuntimeFrame = false
+        focusHostOnFirstFrame = true
 
         do {
             try runtime.prepare(configuration: launchConfiguration)
@@ -695,6 +774,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         quickMenuVisible = true
         quickMenu.isPresented = true
         quickMenuView?.isHidden = false
+        updateCursorVisibility()
     }
 
     func dismissQuickMenu() {
@@ -702,6 +782,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         quickMenuVisible = false
         quickMenu.isPresented = false
         quickMenuView?.isHidden = true
+        updateCursorVisibility()
         clearBridgeInput()
         runtime.setQuickMenuPaused(false)
         window?.makeFirstResponder(metalViewController.view)
@@ -765,6 +846,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         rewindTimeline.isPresented = true
         rewindTimeline.opened()
         rewindTimelineView?.isHidden = false
+        updateCursorVisibility()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
             guard let self, self.rewindTimeline.isPresented else { return }
             self.rewindTimeline.checkpoints = RewindCheckpoint.loadHistory()
@@ -783,6 +865,7 @@ final class HostWindowController: NSWindowController, NSWindowDelegate {
         rewindTimeline.isApplying = false
         rewindTimeline.isLoadingHistory = false
         rewindTimelineView?.isHidden = true
+        updateCursorVisibility()
         rewindTimeline.checkpoints = []
         clearBridgeInput()
         if resumeGame { runtime.setQuickMenuPaused(false) }

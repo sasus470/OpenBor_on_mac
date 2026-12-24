@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var language = InterfaceLanguagePreferences.shared
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         ZStack {
@@ -27,9 +28,13 @@ struct ContentView: View {
         .tint(ArcadePalette.amber)
         .environment(\.colorScheme, .dark)
         .buttonStyle(ArcadeButtonStyle())
+        .background(LauncherInitialFocus().id(model.libraryLayout))
         .onAppear { model.runtimeCoordinator.selectedPakURL = model.selectedGame?.pakURL }
         .onChange(of: model.selectedGame?.id) { _, _ in model.runtimeCoordinator.selectedPakURL = model.selectedGame?.pakURL }
         .onChange(of: language.language) { _, _ in model.statusText = model.localizedRuntimeStatus }
+        .onChange(of: model.selectedGame?.id) { _, _ in searchFocused = false }
+        .onChange(of: model.libraryLayout) { _, _ in searchFocused = false }
+        .onChange(of: model.showingSettings) { _, _ in searchFocused = false }
         .sheet(item: $model.coverBrowserGame) { game in
             CoverBrowserView(game: game) { data in try model.storeCoverData(data, for: game) }
         }
@@ -47,6 +52,7 @@ struct ContentView: View {
                     .help(UIStrings.text("Settings"))
             }
             TextField(UIStrings.text("Search games"), text: $model.searchText).textFieldStyle(.roundedBorder)
+                .focused($searchFocused)
             layoutPicker
             List(selection: $model.selectedGameID) {
                 ForEach(model.filteredGames) { game in
@@ -97,6 +103,7 @@ struct ContentView: View {
             }
             HStack(spacing: 12) {
                 TextField(UIStrings.text("Search games"), text: $model.searchText).textFieldStyle(.roundedBorder)
+                    .focused($searchFocused)
                 layoutPicker.frame(width: 210)
             }
             ScrollView {
@@ -117,6 +124,23 @@ struct ContentView: View {
                 Button(UIStrings.text("Open Paks")) { model.openPaksFolder() }
             }
         }.padding(24)
+    }
+}
+
+private struct LauncherInitialFocus: NSViewRepresentable {
+    func makeNSView(context: Context) -> InitialFocusView { InitialFocusView() }
+    func updateNSView(_ nsView: InitialFocusView, context: Context) {}
+
+    final class InitialFocusView: NSView {
+        override var acceptsFirstResponder: Bool { true }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            // Give automatic window focus a neutral target, not the search editor.
+            window.initialFirstResponder = self
+            window.makeFirstResponder(self)
+        }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 
@@ -301,6 +325,7 @@ struct SettingsOverlay: View {
                     Text(UIStrings.text("Renderer help")).foregroundStyle(.secondary)
                     Toggle(UIStrings.text("Animated background"), isOn: $model.animatedBackground)
                     Toggle(UIStrings.text("Start games fullscreen"), isOn: $model.launchFullscreen)
+                    Toggle(UIStrings.text("Hide cursor in fullscreen"), isOn: $model.hideCursorInFullscreen)
                 }.modifier(ArcadePanel())
                 QuickMenuSettingsView(retroStyle: true)
                 VStack(alignment: .leading, spacing: 12) {

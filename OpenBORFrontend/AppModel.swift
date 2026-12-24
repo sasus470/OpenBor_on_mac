@@ -205,6 +205,12 @@ final class AppModel: ObservableObject {
     @Published var libraryLayout = LauncherLibraryLayout(rawValue: UserDefaults.standard.string(forKey: "launcher.libraryLayout") ?? "") ?? .sidebar {
         didSet { UserDefaults.standard.set(libraryLayout.rawValue, forKey: "launcher.libraryLayout") }
     }
+    @Published var hideCursorInFullscreen = UserDefaults.standard.bool(forKey: "host.hideCursorInFullscreen") {
+        didSet {
+            UserDefaults.standard.set(hideCursorInFullscreen, forKey: "host.hideCursorInFullscreen")
+            runtimeCoordinator.hideCursorInFullscreen = hideCursorInFullscreen
+        }
+    }
     private static let useMetalDefaultsKey = "video.useMetalRenderer"
     private static let metalShaderDefaultsKey = "video.metalShaderPreset"
 
@@ -294,6 +300,7 @@ final class AppModel: ObservableObject {
         reloadGames()
         runtimeCoordinator.runtimeMode = .process
         runtimeCoordinator.launchFullscreen = launchFullscreen
+        runtimeCoordinator.hideCursorInFullscreen = hideCursorInFullscreen
         if isLaunchOnlyMode {
             runtimeCoordinator.onGameWindowDismissed = { [weak self] in
                 self?.finishCommandLineLaunch()

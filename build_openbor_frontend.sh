@@ -5,9 +5,11 @@ set -eu
 ROOT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 ENGINE_DIR="$ROOT_DIR/openbor-src/engine"
 FRONTEND_DIR="$ROOT_DIR/OpenBORFrontend"
-BUILD_DIR="$ROOT_DIR/build/frontend"
-FINAL_DIR="$ROOT_DIR/build/final"
-APP_BASE_NAME="OpenBOR Frontend Launcher"
+BUILD_DIR="${FRONTEND_BUILD_DIR:-$ROOT_DIR/build/frontend}"
+FINAL_DIR="${FRONTEND_FINAL_DIR:-$ROOT_DIR/build/final}"
+APP_BASE_NAME="${FRONTEND_APP_NAME:-OpenBOR Frontend Launcher}"
+TARGET_ARCH="${FRONTEND_ARCH:-arm64}"
+case "$TARGET_ARCH" in arm64|x86_64) ;; *) echo "Unsupported architecture: $TARGET_ARCH" >&2; exit 1 ;; esac
 APP_NAME="$APP_BASE_NAME.app"
 APP_DIR="$BUILD_DIR/$APP_NAME"
 CONTENTS_DIR="$APP_DIR/Contents"
@@ -24,7 +26,12 @@ VERSIONED_ZIP_PATH="$FINAL_DIR/$APP_BASE_NAME $BUILD_STAMP.zip"
 
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$SEED_PAKS_DIR" "$FINAL_DIR"
 
-(cd "$ENGINE_DIR" && \
+if [ -z "${ENGINE_APP_SOURCE:-}" ]; then
+  if [ "$TARGET_ARCH" != arm64 ]; then
+    echo "Intel builds require an Intel ENGINE_APP_SOURCE; use build_openbor_intel.py" >&2
+    exit 1
+  fi
+  (cd "$ENGINE_DIR" && \
   if [ -d .git ] || [ -d ../.git ]; then
     . ./version.sh 0 >/dev/null
   else
@@ -32,12 +39,16 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$SEED_PAKS_DIR" "$FINAL_DIR"
   fi && \
   make BUILD_DARWIN=1 >/dev/null && \
   ./release_mac_app.sh >/dev/null)
+  ENGINE_APP_SOURCE="$ENGINE_DIR/releases/DARWIN/OpenBOR.app"
+fi
+test -f "$ENGINE_APP_SOURCE/Contents/MacOS/OpenBOR-bin"
+lipo "$ENGINE_APP_SOURCE/Contents/MacOS/OpenBOR-bin" -verify_arch "$TARGET_ARCH"
 
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$SEED_PAKS_DIR" "$RESOURCES_DIR/Engine"
 
 xcrun swiftc \
-  -target arm64-apple-macos14.0 \
+  -target "$TARGET_ARCH-apple-macos14.0" \
   -O \
   -module-name OpenBORFrontend \
   -framework SwiftUI \
@@ -83,10 +94,10 @@ cp "$RENDERED_ICON" "$ICONSET_DIR/icon_512x512@2x.png"
 iconutil -c icns "$ICONSET_DIR" -o "$FRONTEND_ICON_ICNS"
 rm -rf "$ICON_WORKDIR"
 
-cp -R "$ENGINE_DIR/releases/DARWIN/OpenBOR.app" "$ENGINE_APP_DIR"
+cp -R "$ENGINE_APP_SOURCE" "$ENGINE_APP_DIR"
 
 mkdir -p "$ENGINE_APP_DIR/Contents/Resources/Paks"
-SOURCE_PAKS_DIR="$ENGINE_DIR/releases/DARWIN/OpenBOR.app/Contents/Resources/Paks"
+SOURCE_PAKS_DIR="$ENGINE_APP_SOURCE/Contents/Resources/Paks"
 if [ -d "$SOURCE_PAKS_DIR" ]; then
   find "$SOURCE_PAKS_DIR" -maxdepth 1 -type f -name '*.pak' -print0 | \
     xargs -0 -I{} cp -f "{}" "$SEED_PAKS_DIR/"
@@ -108,6 +119,9 @@ find "$ENGINE_APP_DIR/Contents" -type f \( -name '*.dylib' -o -name 'OpenBOR-bin
   xargs -0 -I{} codesign --force --sign - "{}" >/dev/null 2>&1 || true
 
 xattr -cr "$APP_DIR" || true
+if [ "$TARGET_ARCH" = x86_64 ]; then
+  codesign --force --deep --sign - "$APP_DIR"
+fi
 
 rm -rf "$FINAL_APP_DIR" "$VERSIONED_APP_DIR" "$VERSIONED_ZIP_PATH"
 cp -R "$APP_DIR" "$FINAL_APP_DIR"

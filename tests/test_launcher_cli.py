@@ -39,6 +39,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("app", type=Path)
     parser.add_argument("pak", type=Path)
+    parser.add_argument("--startup-timeout", type=float, default=25,
+                        help="Allow longer cold loads from external PAK storage")
     args = parser.parse_args()
     executable = args.app.resolve() / "Contents/MacOS/openbor-launch"
     pak = args.pak.resolve()
@@ -69,13 +71,14 @@ def main():
         bridge_log = frame.parent / "engine-bridge.log"
         host = subprocess.Popen(
             [str(executable), flag, str(pak), "--logs-dir", logs_option,
+             "--paks-dir", str(run_root / "Paks"),
              "--saves-dir", str(run_root / "Saves"),
              "--screenshots-dir", str(run_root / "Screenshots")],
             env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             start_new_session=True
         )
         try:
-            deadline = time.monotonic() + 25
+            deadline = time.monotonic() + args.startup_timeout
             while time.monotonic() < deadline:
                 assert host.poll() is None, "Launcher exited during gameplay"
                 if bridge_log.exists() and "Publish #120" in bridge_log.read_text():

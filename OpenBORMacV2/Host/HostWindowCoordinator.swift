@@ -22,7 +22,9 @@ final class HostWindowCoordinator: ObservableObject {
     @Published private(set) var lastLaunchedSessionMode: V2SessionLaunchMode = .newSession
     @Published private(set) var liveSessionControllable = false
     @Published private(set) var liveSaveStateStatusMessage = "Nessuna cattura live effettuata in questa sessione."
-    private var windowController: HostWindowController?
+    private var windowController: HostWindowController? {
+        didSet { windowController?.hideCursorInFullscreen = hideCursorInFullscreen }
+    }
     private var liveSuspendedPakURL: URL?
     private let saveStateStore = V2SaveStateStore()
     private let liveSaveStateStore = V2LiveSaveStateStore()
@@ -30,6 +32,9 @@ final class HostWindowCoordinator: ObservableObject {
     private var activeLaunchSource: V2SaveStateStore.LaunchSource?
     var configureLaunch: ((EngineLaunchConfiguration) -> EngineLaunchConfiguration)?
     var launchFullscreen = false
+    var hideCursorInFullscreen = UserDefaults.standard.bool(forKey: "host.hideCursorInFullscreen") {
+        didSet { windowController?.hideCursorInFullscreen = hideCursorInFullscreen }
+    }
     var onGameWindowDismissed: (() -> Void)?
 
     private func presentLaunchedWindow(_ controller: HostWindowController) {
