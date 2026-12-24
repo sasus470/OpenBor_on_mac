@@ -2,8 +2,8 @@
 
 Native macOS frontend and patched OpenBOR engine build for Apple Silicon Macs.
 
-Latest release: **2.1.1**, based on validated Apple Silicon build
-**20261224-2254**. See [release notes](docs/RELEASE_2.1.1.md).
+Latest release: **2.1.1**, updated with **20261225-0013** builds for
+Apple Silicon and experimental Intel. See [release notes](docs/RELEASE_2.1.1.md).
 
 This project packages:
 

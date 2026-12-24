@@ -42,11 +42,9 @@ struct ContentView: View {
 
     private var library: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("OPENBOR / FRONTEND").font(.custom("Menlo-Bold", size: 10)).tracking(1).foregroundStyle(ArcadePalette.amber)
-                    Text(UIStrings.text("Library").uppercased()).font(.custom("Menlo-Bold", size: 22))
-                }
+            HStack(alignment: .center, spacing: 12) {
+                LauncherIcon()
+                Text(UIStrings.text("Library").uppercased()).font(.custom("Menlo-Bold", size: 22))
                 Spacer()
                 Button { model.showingSettings = true } label: { Image(systemName: "gearshape.fill") }
                     .help(UIStrings.text("Settings"))
@@ -90,11 +88,9 @@ struct ContentView: View {
 
     private var gridLibrary: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("OPENBOR / SELECT GAME").font(.custom("Menlo-Bold", size: 10)).tracking(1).foregroundStyle(ArcadePalette.amber)
-                    Text(UIStrings.text("Library").uppercased()).font(.custom("Menlo-Bold", size: 22))
-                }
+            HStack(alignment: .center, spacing: 12) {
+                LauncherIcon()
+                Text(UIStrings.text("Library").uppercased()).font(.custom("Menlo-Bold", size: 22))
                 Spacer()
                 Button { model.reloadGames() } label: { Image(systemName: "arrow.clockwise") }
                     .help(UIStrings.text("Refresh library"))
@@ -141,6 +137,19 @@ private struct LauncherInitialFocus: NSViewRepresentable {
             window.makeFirstResponder(self)
         }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+private struct LauncherIcon: View {
+    private static let image = Bundle.main.url(forResource: "LauncherMascot", withExtension: "png")
+        .flatMap { NSImage(contentsOf: $0) } ?? NSImage(size: NSSize(width: 32, height: 32))
+
+    var body: some View {
+        Image(nsImage: Self.image)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 32, height: 32)
+            .accessibilityLabel("OpenBOR Frontend Launcher")
     }
 }
 
@@ -215,8 +224,8 @@ private struct GameDetailView: View {
         ScrollView {
             if let game {
                 VStack(alignment: .leading, spacing: 22) {
-                    HStack {
-                        Text("PLAYER ONE / SELECT GAME").font(.custom("Menlo-Bold", size: 10)).tracking(1).foregroundStyle(ArcadePalette.amber)
+                    HStack(alignment: .center, spacing: 12) {
+                        Color.clear.frame(width: 32, height: 32).accessibilityHidden(true)
                         Spacer()
                         Text("32 BIT").font(.custom("Menlo-Bold", size: 11)).padding(8).foregroundStyle(ArcadePalette.ink).background(ArcadePalette.amber)
                     }

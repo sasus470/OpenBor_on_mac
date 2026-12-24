@@ -186,8 +186,16 @@ def main():
     for name in ["MacOS", "Resources", "Libraries"]:
         (contents / name).mkdir(parents=True, exist_ok=True)
     shutil.copy(engine / "OpenBOR", contents / "MacOS/OpenBOR-bin")
-    # Reuse the current launch wrapper, not its ARM engine or game data.
-    shutil.copy(ROOT / "build/frontend/OpenBOR Frontend Launcher.app/Contents/Resources/Engine/OpenBOR.app/Contents/MacOS/OpenBOR", contents / "MacOS/OpenBOR")
+    # Read the canonical shell wrapper without requiring an existing ARM bundle.
+    packaging = (ROOT / "openbor-src/engine/release_mac_app.sh").read_text()
+    marker = 'cat > "$MACOS_DIR/OpenBOR" <<\'EOF\'\n'
+    _, found, remainder = packaging.partition(marker)
+    wrapper, ended, _ = remainder.partition("\nEOF\n")
+    if not found or not ended or not wrapper.startswith("#!/bin/sh"):
+        raise RuntimeError("Cannot locate the canonical engine launch wrapper")
+    wrapper_path = contents / "MacOS/OpenBOR"
+    wrapper_path.write_text(wrapper + "\n")
+    wrapper_path.chmod(0o755)
     for source_name, target in [("Info.plist", contents), ("PkgInfo", contents), ("OpenBOR.icns", contents / "Resources")]:
         shutil.copy(engine / "resources" / source_name, target)
     for name in sorted(set(aliases.values())):
@@ -227,7 +235,9 @@ def main():
     checksum = hashlib.sha256(latest.read_bytes()).hexdigest()
     (output / "SHA256SUMS.txt").write_text(f"{checksum}  {latest.name}\n")
     # Script signatures are stored in extended attributes, not in Mach-O data.
-    run("ditto", "--rsrc", "--extattr", latest.with_suffix(".app"), output / latest.with_suffix(".app").name)
+    archive = ROOT / "build/archived-apps.noindex/project-build/intel/final"
+    archive.mkdir(parents=True, exist_ok=True)
+    run("ditto", "--rsrc", "--extattr", latest.with_suffix(".app"), archive / latest.with_suffix(".app").name)
     (ROOT / "build/intel/dependency-manifest.json").write_text(json.dumps(MANIFEST, indent=2) + "\n")
     print("Intel package:", output / latest.name)
 

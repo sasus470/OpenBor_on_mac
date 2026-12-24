@@ -1,6 +1,6 @@
 # OpenBOR Frontend Launcher 2.1.1
 
-Apple Silicon release based on user-tested build **20261224-2254**.
+Updated Apple Silicon and Intel downloads based on user-tested build **20261225-0013**.
 Requires macOS 14 or later. This is an update from release 2.1.
 
 ## Launcher And Fullscreen
@@ -12,6 +12,11 @@ Requires macOS 14 or later. This is an update from release 2.1.
   near the top window controls and screen edges used to reveal the Dock.
 - Restored cursor hiding when returning to gameplay from macOS menus, without
   hiding the cursor globally or interfering with quick-menu input.
+- Refreshed both library layouts: removed SELECT GAME / PLAYER ONE labels and
+  placed the orange launcher mascot and controller on a transparent background
+  only in the left header. The corresponding right-header space stays empty.
+- The Intel launcher and engine now include the same 2.1.1 fixes and preferences
+  as the Apple Silicon build. Both Metal and OpenGL remain available.
 
 ## Engine Compatibility And Stability
 
@@ -30,17 +35,27 @@ Game compatibility is not guaranteed for every OpenBOR mod.
 
 ## Download And Validation
 
-Download `OpenBOR-Frontend-Launcher-V2.1.1-20261224-2254-macOS-arm64.zip`.
+Choose the download for your Mac:
+
+- Apple Silicon: `OpenBOR-Frontend-Launcher-V2.1.1-20261225-0013-macOS-arm64.zip`.
+- Intel (experimental): `OpenBOR-Frontend-Launcher-V2.1.1-20261225-0013-macOS-x86_64.zip`.
+
 Extract the app and replace an older launcher in Applications while it is closed.
 User settings and games remain in their existing locations.
 
-The fullscreen cursor fixes and tested game behavior were validated by the user.
+The fullscreen cursor fixes, updated graphics and tested game behavior were validated by the user.
 Automated checks cover cursor policy, launcher focus, projectile compatibility,
 missing sprites and CLI help/launch/custom log directories.
 
-**This release's app download is Apple Silicon only.** The experimental Intel
-download remains available in release 2.1, may be unstable and does not include
-the new fixes in 2.1.1. No updated Intel binary is included here.
+**The Intel build is experimental and may present instability.** Its architecture,
+bundled dependencies, signatures, CLI launches, Metal/OpenGL rendering, fullscreen,
+quick menu and suspension/resume were checked under Rosetta on Apple Silicon.
+Rosetta checks do not replace testing on physical Intel hardware or validate its
+GPU behavior, performance or controller hardware. Requires macOS 14 or later.
+
+These updated assets replace the initial 20261224-2254 ARM download within this
+same 2.1.1 release. Updated launcher/build sources are available on the main
+branch; the original v2.1.1 tag has not been moved.
 
 The app is locally signed, not Apple-notarized. macOS may require explicit
 approval to open it. **No games, ROMs, PAKs, user saves or personal runtime logs

@@ -47,7 +47,14 @@ lipo "$ENGINE_APP_SOURCE/Contents/MacOS/OpenBOR-bin" -verify_arch "$TARGET_ARCH"
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$SEED_PAKS_DIR" "$RESOURCES_DIR/Engine"
 
+# Cross-compilation may not discover platform SwiftUI macros automatically.
+set --
+SWIFTUI_MACROS="$(xcode-select -p)/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib"
+if [ -f "$SWIFTUI_MACROS" ]; then
+  set -- -load-plugin-library "$SWIFTUI_MACROS"
+fi
 xcrun swiftc \
+  "$@" \
   -target "$TARGET_ARCH-apple-macos14.0" \
   -O \
   -module-name OpenBORFrontend \
@@ -80,6 +87,7 @@ ICONSET_DIR="$ICON_WORKDIR/OpenBORFrontend.iconset"
 RENDERED_ICON="$ICON_WORKDIR/OpenBORFrontend.png"
 mkdir -p "$ICONSET_DIR"
 xcrun swift "$FRONTEND_ICON_SWIFT" "$RENDERED_ICON" >/dev/null
+xcrun swift "$FRONTEND_ICON_SWIFT" "$RESOURCES_DIR/LauncherMascot.png" --mascot-only >/dev/null
 
 sips -z 16 16     "$RENDERED_ICON" --out "$ICONSET_DIR/icon_16x16.png" >/dev/null
 sips -z 32 32     "$RENDERED_ICON" --out "$ICONSET_DIR/icon_16x16@2x.png" >/dev/null

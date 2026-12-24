@@ -46,6 +46,18 @@ struct IntelRuntimeTest {
                 // AppKit sets the style mask before completing its Space animation.
                 RunLoop.main.run(until: Date().addingTimeInterval(1.5))
             }
+            let cursor = cursorView(in: window.contentView!)!
+            coordinator.hideCursorInFullscreen = true
+            precondition(cursor.hidesPointer == coordinator.launchFullscreen,
+                         "Cursor preference must apply only in fullscreen gameplay")
+            if coordinator.launchFullscreen {
+                precondition(cursor.shouldHidePointer(at: NSPoint(x: cursor.bounds.midX, y: cursor.bounds.midY)))
+                precondition(!cursor.shouldHidePointer(at: NSPoint(x: cursor.bounds.midX, y: cursor.bounds.maxY - 1)),
+                             "Native window controls must remain accessible")
+            }
+            coordinator.hideCursorInFullscreen = false
+            precondition(!cursor.hidesPointer, "Disabling the setting must show the pointer")
+            coordinator.hideCursorInFullscreen = true
             let shortcut = QuickMenuPreferences.shared.keyboard
             for type in [NSEvent.EventType.keyDown, .keyUp] {
                 let event = NSEvent.keyEvent(with: type, location: .zero,
@@ -57,6 +69,7 @@ struct IntelRuntimeTest {
             wait("quick menu input") {
                 window.contentView?.subviews.contains { ($0 as? NSHostingView<QuickMenuView>)?.rootView.model.isPresented == true } == true
             }
+            precondition(!cursor.hidesPointer, "Quick menu must show the pointer")
             coordinator.suspendLiveSession()
             // Availability is published before the fullscreen exit animation finishes.
             wait("suspend") { coordinator.resumeSessionAvailable && !window.isVisible }
@@ -73,8 +86,17 @@ struct IntelRuntimeTest {
             coordinator.shutdown()
             precondition(Date().timeIntervalSince(started) < 1.25, "Shutdown must not stall")
             window.close()
-            print("PASS: Intel \(useMetal ? "Metal" : "OpenGL") rendering, keyboard quick menu, suspend/resume and shutdown")
+            print("PASS: Intel \(useMetal ? "Metal" : "OpenGL") rendering, fullscreen cursor preference, keyboard quick menu, suspend/resume and shutdown")
         }
+    }
+
+    @MainActor
+    static func cursorView(in view: NSView) -> FullscreenGameCursorView? {
+        if let cursor = view as? FullscreenGameCursorView { return cursor }
+        for child in view.subviews {
+            if let cursor = cursorView(in: child) { return cursor }
+        }
+        return nil
     }
 
     @MainActor

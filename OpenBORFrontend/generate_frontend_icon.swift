@@ -2,12 +2,13 @@ import AppKit
 import Foundation
 
 guard CommandLine.arguments.count > 1 else {
-    fputs("usage: generate_frontend_icon.swift <output-png>\n", stderr)
+    fputs("usage: generate_frontend_icon.swift <output-png> [--mascot-only]\n", stderr)
     exit(1)
 }
 
 let outputURL = URL(fileURLWithPath: CommandLine.arguments[1])
-let size = NSSize(width: 1024, height: 1024)
+let mascotOnly = CommandLine.arguments.dropFirst(2).contains("--mascot-only")
+let size = mascotOnly ? NSSize(width: 550, height: 600) : NSSize(width: 1024, height: 1024)
 let canvas = NSImage(size: size)
 
 func roundedRect(_ rect: NSRect, radius: CGFloat) -> NSBezierPath {
@@ -16,22 +17,29 @@ func roundedRect(_ rect: NSRect, radius: CGFloat) -> NSBezierPath {
 
 canvas.lockFocus()
 
-let fullRect = NSRect(origin: .zero, size: size)
-let bgGradient = NSGradient(colors: [
-    NSColor(calibratedRed: 0.14, green: 0.07, blue: 0.10, alpha: 1),
-    NSColor(calibratedRed: 0.33, green: 0.14, blue: 0.12, alpha: 1),
-    NSColor(calibratedRed: 0.85, green: 0.40, blue: 0.16, alpha: 1)
-])!
-bgGradient.draw(in: roundedRect(fullRect.insetBy(dx: 24, dy: 24), radius: 220), angle: -42)
+if mascotOnly {
+    // Keep the original foreground paths, tightly framed on transparent pixels.
+    let transform = NSAffineTransform()
+    transform.translateX(by: -232, yBy: -208)
+    transform.concat()
+} else {
+    let fullRect = NSRect(origin: .zero, size: size)
+    let bgGradient = NSGradient(colors: [
+        NSColor(calibratedRed: 0.14, green: 0.07, blue: 0.10, alpha: 1),
+        NSColor(calibratedRed: 0.33, green: 0.14, blue: 0.12, alpha: 1),
+        NSColor(calibratedRed: 0.85, green: 0.40, blue: 0.16, alpha: 1)
+    ])!
+    bgGradient.draw(in: roundedRect(fullRect.insetBy(dx: 24, dy: 24), radius: 220), angle: -42)
 
-NSColor.black.withAlphaComponent(0.16).setFill()
-roundedRect(NSRect(x: 118, y: 116, width: 788, height: 788), radius: 340).fill()
+    NSColor.black.withAlphaComponent(0.16).setFill()
+    roundedRect(NSRect(x: 118, y: 116, width: 788, height: 788), radius: 340).fill()
 
-let shadow = NSShadow()
-shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
-shadow.shadowBlurRadius = 30
-shadow.shadowOffset = NSSize(width: 0, height: -20)
-shadow.set()
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
+    shadow.shadowBlurRadius = 30
+    shadow.shadowOffset = NSSize(width: 0, height: -20)
+    shadow.set()
+}
 
 let dragonGradient = NSGradient(colors: [
     NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.47, alpha: 1),
